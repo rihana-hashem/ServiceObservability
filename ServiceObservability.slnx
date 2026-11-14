@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleApi/SampleApi.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ServiceObservability.Hangfire/ServiceObservability.Hangfire.csproj" />
+    <Project Path="src/ServiceObservability.HttpClient/ServiceObservability.HttpClient.csproj" />
+    <Project Path="src/ServiceObservability.Serilog/ServiceObservability.Serilog.csproj" />
+    <Project Path="src/ServiceObservability/ServiceObservability.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ServiceObservability.Hangfire.Tests/ServiceObservability.Hangfire.Tests.csproj" />
+    <Project Path="tests/ServiceObservability.HttpClient.Tests/ServiceObservability.HttpClient.Tests.csproj" />
+    <Project Path="tests/ServiceObservability.Serilog.Tests/ServiceObservability.Serilog.Tests.csproj" />
+    <Project Path="tests/ServiceObservability.Tests/ServiceObservability.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>ServiceObservability.HttpClient</PackageId>
+    <Description>Outbound HttpClient correlation propagation for ServiceObservability. Adds a DelegatingHandler that copies the current correlation ID to the configured request header.</Description>
+    <PackageTags>observability;httpclient;correlation;delegating-handler</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ServiceObservability\ServiceObservability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

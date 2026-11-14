@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>service-observability-sample</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ServiceObservability\ServiceObservability.csproj" />
+    <ProjectReference Include="..\..\src\ServiceObservability.Serilog\ServiceObservability.Serilog.csproj" />
+    <ProjectReference Include="..\..\src\ServiceObservability.Hangfire\ServiceObservability.Hangfire.csproj" />
+    <ProjectReference Include="..\..\src\ServiceObservability.HttpClient\ServiceObservability.HttpClient.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Hangfire.AspNetCore" Version="1.8.25" />
+    <PackageReference Include="Hangfire.InMemory" Version="1.0.0" />
+  </ItemGroup>
+
+</Project>

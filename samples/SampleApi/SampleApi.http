@@ -1,0 +1,6 @@
+@SampleApi_HostAddress = http://localhost:5102
+
+GET {{SampleApi_HostAddress}}/ping
+Accept: application/json
+
+###
