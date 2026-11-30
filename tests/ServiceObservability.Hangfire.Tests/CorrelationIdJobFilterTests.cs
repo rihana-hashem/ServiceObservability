@@ -1,7 +1,4 @@
-using ServiceObservability;
-using ServiceObservability.Hangfire;
 using global::Hangfire;
-using global::Hangfire.Common;
 using global::Hangfire.Server;
 using global::Hangfire.Storage;
 using NSubstitute;

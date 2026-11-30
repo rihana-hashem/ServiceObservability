@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>ServiceObservability.Serilog</PackageId>
-    <Description>Serilog host integration for services. Bundles Console, Elasticsearch, and Sentry sinks plus opinionated default enrichers.</Description>
+    <Description>Serilog host integration for ServiceObservability: opinionated default enrichers, secure-by-default sensitive-data redaction, and bundled Console, Elasticsearch, and Sentry sinks.</Description>
     <PackageTags>observability;serilog;logging;elasticsearch;sentry</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
