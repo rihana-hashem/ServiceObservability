@@ -6,7 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
-## 1.0.0 - YYYY-MM-DD
+## 1.0.0 - 2026-11-30
 
 First public release. All packages target `net10.0`; `Nullable` and
 `ImplicitUsings` are enabled, warnings are treated as errors, and every public
