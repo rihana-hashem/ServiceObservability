@@ -254,3 +254,9 @@ released together with the same version number. The version lives in
 `Directory.Build.props`; changes are recorded in [`CHANGELOG.md`](./CHANGELOG.md).
 Pushing a tag `vX.Y.Z` that matches that version builds, tests, packs, and
 publishes the packages from the tagged commit.
+
+## License
+
+Licensed under the [MIT License](./LICENSE). You may use, modify and
+distribute the code, including commercially, as long as the copyright notice
+and license text are kept with it.

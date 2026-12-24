@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Added
+
+- The project is now licensed under the MIT License (`LICENSE` in the
+  repository root), and every package declares it in its metadata
+  (`PackageLicenseExpression`). Packages 1.0.0 and 1.1.0 were published
+  without a license.
+
 ## 1.1.0 - 2026-12-23
 
 ### Added

@@ -7,6 +7,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 
     <Product>ServiceObservability</Product>
+    <Authors>Rihana Hashem</Authors>
+    <Copyright>Copyright (c) 2026 Rihana Hashem</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/rihana-hashem/ServiceObservability</RepositoryUrl>
