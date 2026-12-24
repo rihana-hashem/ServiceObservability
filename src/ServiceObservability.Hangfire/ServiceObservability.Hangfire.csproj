@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <PackageId>ServiceObservability.Hangfire</PackageId>
-    <Description>Hangfire integration for ServiceObservability: a server-side job filter that scopes a fresh correlation ID into the log context for every job execution.</Description>
+    <Description>Hangfire integration for ServiceObservability: a job filter that carries the enqueuing request's correlation ID into every job execution, including retries, so job logs, outbound HTTP calls and child jobs all share it.</Description>
     <PackageTags>observability;hangfire;correlation;logging</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

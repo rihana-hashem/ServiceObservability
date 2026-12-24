@@ -1,15 +1,16 @@
 using System.Collections.Concurrent;
-using ServiceObservability;
-using ServiceObservability.Hangfire;
+using System.Linq.Expressions;
+using System.Net;
 using global::Hangfire;
-using global::Hangfire.InMemory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
 using Serilog.Extensions.Logging;
+using ServiceObservability.HttpClient;
 
 namespace ServiceObservability.Hangfire.Tests;
 
@@ -52,7 +53,15 @@ public class HangfireIntegrationTests : IAsyncLifetime
                     .UseInMemoryStorage()
                     .UseFilter(sp.GetRequiredService<CorrelationIdJobFilter>()));
 
-                services.AddHangfireServer(opts => opts.WorkerCount = 1);
+                services.AddHttpClient(AccessorProbe.DownstreamClient)
+                    .AddCorrelationPropagation()
+                    .ConfigurePrimaryHttpMessageHandler(() => new RecordingHandler());
+
+                services.AddHangfireServer(opts =>
+                {
+                    opts.WorkerCount = 2;
+                    opts.SchedulePollingInterval = TimeSpan.FromSeconds(1);
+                });
             })
             .Build();
 
@@ -122,6 +131,219 @@ public class HangfireIntegrationTests : IAsyncLifetime
 
         jobLogs.Should().HaveCountGreaterThanOrEqualTo(2,
             because: "each job execution should emit at least one log line with its own CID");
+    }
+
+    [Fact]
+    public async Task Overlapping_jobs_keep_their_request_id_and_retries_restore_it()
+    {
+        var services = _host!.Services;
+        var accessor = services.GetRequiredService<IHttpContextAccessor>();
+        var jobs = services.GetRequiredService<IBackgroundJobClient>();
+        RetryProbe.Reset();
+
+        string Enqueue(string correlationId, bool retry)
+        {
+            var context = new DefaultHttpContext();
+            context.Items[CorrelationIdMiddleware.HttpContextItemKey] = correlationId;
+            accessor.HttpContext = context;
+            try
+            {
+                return jobs.Enqueue<RetryProbe>(job => job.Run(correlationId, retry));
+            }
+            finally
+            {
+                accessor.HttpContext = null;
+            }
+        }
+
+        Enqueue("request-one", true);
+        Enqueue("request-two", false);
+
+        await RetryProbe.Completed.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        foreach (var entry in RetryProbe.Observed)
+        {
+            entry.Actual.Should().Be(entry.Expected);
+        }
+
+        RetryProbe.Observed.Count(entry => entry.Expected == "request-one").Should().Be(2);
+        RetryProbe.Observed.Count(entry => entry.Expected == "request-two").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Accessor_returns_the_jobs_correlation_id_during_execution()
+    {
+        AccessorProbe.Reset();
+
+        EnqueueFromRequest<AccessorProbe>("accessor-request", probe => probe.ReadAccessor("accessor"));
+        await AccessorProbe.WaitFor("accessor");
+
+        AccessorProbe.Seen["accessor"].Should().Be("accessor-request");
+    }
+
+    [Fact]
+    public async Task Outbound_requests_made_by_a_job_carry_the_correlation_header()
+    {
+        AccessorProbe.Reset();
+
+        EnqueueFromRequest<AccessorProbe>("outbound-request", probe => probe.CallDownstream("outbound"));
+        await AccessorProbe.WaitFor("outbound");
+
+        AccessorProbe.Seen["outbound"].Should().Be("outbound-request",
+            because: "the HttpClient handler reads the job's ID through ICorrelationIdAccessor");
+    }
+
+    [Fact]
+    public async Task A_job_enqueued_by_a_job_inherits_its_parents_correlation_id()
+    {
+        AccessorProbe.Reset();
+
+        EnqueueFromRequest<AccessorProbe>("parent-request", probe => probe.EnqueueChild("child"));
+        await AccessorProbe.WaitFor("child");
+
+        AccessorProbe.Seen["child"].Should().Be("parent-request");
+    }
+
+    /// <summary>Enqueues a job as if from inside an HTTP request carrying <paramref name="correlationId"/>.</summary>
+    private string EnqueueFromRequest<T>(string correlationId, Expression<Func<T, Task>> job)
+    {
+        var services = _host!.Services;
+        var accessor = services.GetRequiredService<IHttpContextAccessor>();
+        var jobs = services.GetRequiredService<IBackgroundJobClient>();
+
+        var context = new DefaultHttpContext();
+        context.Items[CorrelationIdMiddleware.HttpContextItemKey] = correlationId;
+        accessor.HttpContext = context;
+        try
+        {
+            return jobs.Enqueue(job);
+        }
+        finally
+        {
+            accessor.HttpContext = null;
+        }
+    }
+
+    /// <summary>
+    /// Job that records what it sees, keyed by a label, so tests can assert on
+    /// values observed inside the job.
+    /// </summary>
+    public class AccessorProbe
+    {
+        public const string DownstreamClient = "downstream-probe";
+
+        private static readonly ConcurrentDictionary<string, TaskCompletionSource> Signals = new();
+        public static ConcurrentDictionary<string, string?> Seen { get; } = new();
+
+        private readonly ICorrelationIdAccessor _accessor;
+        private readonly IHttpClientFactory _httpClients;
+        private readonly IBackgroundJobClient _jobs;
+
+        public AccessorProbe(ICorrelationIdAccessor accessor, IHttpClientFactory httpClients, IBackgroundJobClient jobs)
+        {
+            _accessor = accessor;
+            _httpClients = httpClients;
+            _jobs = jobs;
+        }
+
+        public static void Reset()
+        {
+            Seen.Clear();
+            Signals.Clear();
+        }
+
+        public static Task WaitFor(string label) =>
+            Signal(label).Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+        internal static void Record(string label, string? value)
+        {
+            Seen[label] = value;
+            Signal(label).TrySetResult();
+        }
+
+        private static TaskCompletionSource Signal(string label) =>
+            Signals.GetOrAdd(label, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+        public async Task ReadAccessor(string label)
+        {
+            await Task.Yield();
+            Record(label, _accessor.Current);
+        }
+
+        public async Task CallDownstream(string label)
+        {
+            var client = _httpClients.CreateClient(DownstreamClient);
+            using var response = await client.GetAsync($"http://downstream.test/{label}");
+        }
+
+        public Task EnqueueChild(string childLabel)
+        {
+            _jobs.Enqueue<AccessorProbe>(probe => probe.ReadAccessor(childLabel));
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Stands in for a downstream service and records the correlation header it receives.</summary>
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var label = request.RequestUri!.AbsolutePath.Trim('/');
+            var header = request.Headers.TryGetValues(new CorrelationIdOptions().HeaderName, out var values)
+                ? values.SingleOrDefault()
+                : null;
+            AccessorProbe.Record(label, header);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }
+    }
+
+    public class RetryProbe
+    {
+        private static TaskCompletionSource _bothStarted = NewSignal();
+        private static int _started;
+        private static int _attempts;
+        public static TaskCompletionSource Completed { get; private set; } = NewSignal();
+        public static ConcurrentQueue<(string Expected, string? Actual)> Observed { get; } = new();
+
+        public static void Reset()
+        {
+            _bothStarted = NewSignal();
+            Completed = NewSignal();
+            _started = 0;
+            _attempts = 0;
+            Observed.Clear();
+            Sink.Clear();
+        }
+
+        [AutomaticRetry(Attempts = 1, DelaysInSeconds = new[] { 0 })]
+        public async Task Run(string expected, bool retry)
+        {
+            if (Interlocked.Increment(ref _started) >= 2)
+            {
+                _bothStarted.TrySetResult();
+            }
+
+            await _bothStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Log.Information("Retry probe for {ExpectedId}", expected);
+            var log = Sink.Events.Last(e =>
+                e.MessageTemplate.Text == "Retry probe for {ExpectedId}"
+                && Equals(e.Properties["ExpectedId"], new ScalarValue(expected)));
+            log.Properties.TryGetValue(LogPropertyNames.CorrelationId, out var actual);
+            Observed.Enqueue((expected, (actual as ScalarValue)?.Value as string));
+
+            if (retry && Interlocked.Increment(ref _attempts) == 1)
+            {
+                throw new InvalidOperationException("Retry probe");
+            }
+
+            if (Observed.Count == 3)
+            {
+                Completed.TrySetResult();
+            }
+        }
+
+        private static TaskCompletionSource NewSignal() =>
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed class CapturingSink : ILogEventSink

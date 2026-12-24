@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ServiceObservability.Hangfire\ServiceObservability.Hangfire.csproj" />
+    <ProjectReference Include="..\..\src\ServiceObservability.HttpClient\ServiceObservability.HttpClient.csproj" />
   </ItemGroup>
 
   <ItemGroup>

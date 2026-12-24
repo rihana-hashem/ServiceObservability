@@ -6,6 +6,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-23
+
+### Added
+
+- `CorrelationIdScope` (core) — `CorrelationIdScope.Begin(id)` runs a block of
+  code under a correlation ID outside an HTTP request, such as a message
+  consumer. Inside the scope, log events carry the ID and
+  `ICorrelationIdAccessor.Current` returns it. Scopes nest and flow with
+  `async`/`await`.
+
+### Changed
+
+- **Hangfire jobs now inherit the request's correlation ID.**
+  `CorrelationIdJobFilter` is now also an `IClientFilter`: when a job is
+  created, it stores the current correlation ID as a job parameter, and every
+  execution attempt, including retries, runs inside a `CorrelationIdScope` for
+  that ID. The job's log events, its outbound `HttpClient` calls and the jobs
+  it enqueues all carry the ID. Jobs created with no correlation ID available
+  get a fresh ID per execution, as before.
+  - **Upgrade note:** in 1.0.0 every job execution had its own correlation ID.
+    Log searches or dashboards that relied on job IDs being unique per
+    execution should now group by job ID instead.
+  - The filter must be resolved from DI (`sp.GetRequiredService<CorrelationIdJobFilter>()`)
+    to capture the ID of an HTTP request; a filter created with
+    `new CorrelationIdJobFilter()` can't.
+- `ICorrelationIdAccessor.Current` now returns the ID of the active
+  `CorrelationIdScope` when there is one (for example inside a Hangfire job),
+  and otherwise the HTTP request's ID. It previously returned `null` outside
+  HTTP requests.
+
 ## 1.0.0 - 2026-11-30
 
 First public release. All packages target `net10.0`; `Nullable` and
@@ -67,5 +97,6 @@ type carries XML documentation.
 - Hangfire jobs do not inherit the correlation ID of the request that enqueued
   them; each execution, including retries, gets its own ID.
 
-[Unreleased]: https://github.com/rihana-hashem/ServiceObservability/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/rihana-hashem/ServiceObservability/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/rihana-hashem/ServiceObservability/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/rihana-hashem/ServiceObservability/releases/tag/v1.0.0

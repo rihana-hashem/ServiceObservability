@@ -94,6 +94,20 @@ public class CorrelationIdJobFilterTests
         }
     }
 
+    [Fact]
+    public void OnPerforming_exposes_the_id_to_the_accessor_and_OnPerformed_clears_it()
+    {
+        var filter = new CorrelationIdJobFilter();
+        var ctx = NewPerformingContext();
+
+        filter.OnPerforming(ctx);
+        var during = CorrelationIdScope.Current;
+        filter.OnPerformed(NewPerformedContext(ctx));
+
+        during.Should().NotBeNullOrEmpty().And.HaveLength(32, because: "a job without a stored ID gets a Guid('N')");
+        CorrelationIdScope.Current.Should().BeNull(because: "the ID must not leak into the next job on the same worker thread");
+    }
+
     private sealed class PerformContextStub : PerformContext
     {
         public PerformContextStub(PerformContext source) : base(source) { }
