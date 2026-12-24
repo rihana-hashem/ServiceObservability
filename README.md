@@ -11,7 +11,7 @@ every service logs the same way.
 | --- | --- |
 | `ServiceObservability` | Core: correlation ID middleware, `IExceptionHandler`, sensitive-data attributes, log property name constants, DI entry point. |
 | `ServiceObservability.Serilog` | Host integration with default enrichers, sensitive-data redaction, and bundled sinks (Console, Elasticsearch, Sentry). |
-| `ServiceObservability.Hangfire` | Server job filter that scopes a fresh correlation ID into the logs of every job execution. |
+| `ServiceObservability.Hangfire` | Job filter that carries the enqueuing request's correlation ID into the job — its logs, outbound calls and child jobs — including retries. |
 | `ServiceObservability.HttpClient` | `DelegatingHandler` that copies the current correlation ID onto outbound requests. |
 
 All packages target .NET 10 (`net10.0`). The `.Serilog`, `.Hangfire` and
@@ -111,9 +111,40 @@ builder.Services.AddHangfire((sp, cfg) => cfg
 builder.Services.AddHangfireServer();
 ```
 
-Each job execution gets a fresh correlation ID, scoped into the Serilog
-`LogContext` for the lifetime of the job. The ID is generated independently of
-the request that enqueued the job, and each retry attempt gets a new one.
+When a job is created, the filter stores the current correlation ID as a job
+parameter. Every execution attempt, including automatic retries, runs under
+that ID, so the job carries the correlation ID of the request that enqueued it:
+
+- its log events have the `CorrelationId` property;
+- `ICorrelationIdAccessor.Current` returns it, so outbound `HttpClient` calls
+  made with `AddCorrelationPropagation()` send the header;
+- jobs it enqueues inherit the same ID.
+
+Jobs running at the same time keep their own IDs.
+
+A job created with no correlation ID available, such as a recurring job or
+one enqueued outside an HTTP request, gets a fresh ID for each execution.
+
+> Register the filter from DI as shown above. A filter created with
+> `new CorrelationIdJobFilter()` has no `ICorrelationIdAccessor`, so it cannot
+> capture the ID of an HTTP request when a job is enqueued.
+
+### Other background work
+
+For work that runs outside both an HTTP request and Hangfire — a message
+consumer, a hosted service loop — run it inside a `CorrelationIdScope`:
+
+```csharp
+using (CorrelationIdScope.Begin(message.CorrelationId))
+{
+    await handler.HandleAsync(message);
+}
+```
+
+Inside the scope, log events carry the ID and `ICorrelationIdAccessor.Current`
+returns it, so outbound calls and enqueued jobs propagate it too. An active
+scope takes precedence over the HTTP request's ID. Scopes can be nested;
+disposing one restores the previous ID.
 
 ### HttpClient
 
@@ -124,8 +155,9 @@ builder.Services
 ```
 
 The handler copies the current correlation ID from `ICorrelationIdAccessor`
-onto every outbound request. If the caller set the header explicitly, the
-handler leaves it alone.
+onto every outbound request — inside an HTTP request, a Hangfire job, or a
+`CorrelationIdScope`. If the caller set the header explicitly, the handler
+leaves it alone.
 
 ## Sensitive-data redaction
 
